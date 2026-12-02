@@ -20,7 +20,20 @@ function niceRange(min: number, max: number) {
 }
 
 /** Линейный график денег. Серии различаются цветом и типом линии/маркера. */
-export function LineChart({ series, xMax, title, xLabel = (x: number) => (x === 0 ? 'Старт' : `М${x}`) }: { series: Series[]; xMax: number; title: string; xLabel?: (x: number) => string }) {
+export function LineChart({
+  series,
+  xMax,
+  title,
+  xLabel = (x: number) => (x === 0 ? 'Старт' : `М${x}`),
+  tickEvery = 1,
+}: {
+  series: Series[];
+  xMax: number;
+  title: string;
+  xLabel?: (x: number) => string;
+  tickEvery?: number;
+}) {
+  const isTick = (x: number) => x % tickEvery === 0;
   const W = 640;
   const H = 260;
   const P = { l: 70, r: 16, t: 16, b: 34 };
@@ -45,15 +58,20 @@ export function LineChart({ series, xMax, title, xLabel = (x: number) => (x === 
             </text>
           </g>
         ))}
-        {Array.from({ length: xMax + 1 }, (_, i) => (
-          <text key={i} x={x(i)} y={H - 10} textAnchor="middle" className="tick">
-            {xLabel(i)}
-          </text>
-        ))}
+        {Array.from({ length: xMax + 1 }, (_, i) => i)
+          .filter(isTick)
+          .map((i) => (
+            <g key={i}>
+              {tickEvery > 1 && i > 0 && <line x1={x(i)} x2={x(i)} y1={P.t} y2={H - P.b} className="grid" />}
+              <text x={x(i)} y={H - 10} textAnchor="middle" className="tick">
+                {xLabel(i)}
+              </text>
+            </g>
+          ))}
         {series.map((s, si) => (
           <g key={s.name}>
             <polyline fill="none" stroke={s.color} strokeWidth={2.5} strokeDasharray={s.dash} points={s.points.map((p) => `${x(p.x)},${y(p.y)}`).join(' ')} />
-            {s.points.map((p) =>
+            {s.points.filter((p, pi) => isTick(p.x) || pi === s.points.length - 1).map((p) =>
               si % 2 === 0 ? (
                 <circle key={p.x} cx={x(p.x)} cy={y(p.y)} r={4} fill={s.color}>
                   <title>{`${s.name}, ${xLabel(p.x)}: ${fmtMoney(p.y)}`}</title>
@@ -90,7 +108,9 @@ export function LineChart({ series, xMax, title, xLabel = (x: number) => (x === 
             </tr>
           </thead>
           <tbody>
-            {Array.from({ length: xMax + 1 }, (_, i) => (
+            {Array.from({ length: xMax + 1 }, (_, i) => i)
+              .filter(isTick)
+              .map((i) => (
               <tr key={i}>
                 <td>{xLabel(i)}</td>
                 {series.map((s) => {

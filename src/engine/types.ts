@@ -172,15 +172,109 @@ export interface MonthResult {
   engineVersion: string;
 }
 
+// ---------- Дневная модель ----------
+
+export type DayTone = 'up' | 'down' | 'neutral';
+
+export interface DayEffectSpec {
+  demandFactor?: number;
+  capacityFactor?: number;
+  costFactor?: number;
+  expense?: Money;
+  reputationDelta?: number;
+}
+
+export interface DailyEventOption extends DayEffectSpec {
+  id: string;
+  label: string;
+  note: string;
+  days?: number; // длительность эффекта с сегодняшнего дня; 0/undefined — только сегодня
+}
+
+export interface DailyEventSpec extends DayEffectSpec {
+  id: string;
+  title: string;
+  text: string;
+  tone: DayTone;
+  options?: DailyEventOption[];
+}
+
+export interface ActiveEffect {
+  label: string;
+  from: number;
+  until: number;
+  demandFactor: number;
+  capacityFactor: number;
+  costFactor: number;
+}
+
+/** Полоса подъёма или спада: несколько дней подряд с изменённым спросом. */
+export interface Streak {
+  tone: 'up' | 'down';
+  from: number;
+  until: number;
+  demandFactor: number;
+  title: string;
+  text: string;
+}
+
+export interface DayState {
+  day: number; // следующий рассчитываемый день (1..180); 181 — кампания пройдена
+  cash: Money;
+  reputation: number;
+  deposit: Money;
+  status: Status;
+  demandCarry: number;
+  capacityCarry: number; // неиспользованная мощность (не больше одного дня запаса)
+  monthSold: number;
+  monthCapacity: number; // сумма потенциальной мощности с начала месяца
+  effects: ActiveEffect[];
+  trainingMonth: number | null;
+}
+
+export interface DayResult {
+  day: number;
+  month: number;
+  dayOfMonth: number;
+  decision: Decision;
+  dailyEventId: string;
+  monthEventId: string | null;
+  streak: 'up' | 'down' | null;
+  choice: string | null;
+  tone: DayTone;
+  title: string;
+  cashStart: Money;
+  cashEnd: Money;
+  demand: number;
+  capacity: number;
+  sold: number;
+  unmetDemand: number;
+  revenue: Money;
+  variableCost: Money;
+  fixedCost: Money;
+  fixedBreakdown: { rent: Money; payroll: Money; marketing: Money; utilities: Money; other: Money };
+  eventExpense: Money;
+  trainingExpense: Money;
+  operatingProfit: Money;
+  unitCost: Money;
+  capacityPotential: number;
+  reputationBefore: number;
+  reputationAfter: number;
+  reputationParts: { quality: number; service: number; training: number; event: number };
+  factors: MonthResult['factors'];
+}
+
 export interface Branch {
   id: string;
   parentId: string | null;
-  forkMonth: number | null;
+  forkDay: number | null;
   name: string;
-  snapshots: MonthState[]; // snapshots[i] — состояние ДО расчёта месяца i+1
-  history: MonthResult[];
-  state: MonthState;
+  snapshots: DayState[]; // snapshots[i] — состояние ДО расчёта дня i+1
+  days: DayResult[];
+  history: MonthResult[]; // итоги завершённых месяцев (агрегируются из дней)
+  state: DayState;
   pendingDecision: Decision;
+  pendingChoice: string | null; // вариант ответа на сегодняшнее событие с выбором
   createdAt: string;
 }
 
@@ -197,6 +291,9 @@ export interface Campaign {
   startup: StartupPlan;
   initialCash: Money;
   schedule: EventSpec[];
+  dailyPlan: string[]; // id ежедневных событий, индекс = день − 1 (одинаковы для всех веток)
+  streaks: Streak[];
+  calm?: boolean; // только для тестов: без ежедневных событий и полос
   branches: Branch[];
   activeBranchId: string;
   branchCounter: number;
@@ -228,5 +325,5 @@ export interface SaveFile {
   quizAnswers: Record<string, QuizAnswer>;
   checklist: Record<string, boolean>;
   notes: Record<string, string>;
-  dialogsDone: Record<string, string>; // `${campaignId}:${dialogId}:${month}` → choice
+  dialogsDone: Record<string, string>; // `${campaignId}:${branchId}:${dialogId}:${day}` → choice
 }

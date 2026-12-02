@@ -1,6 +1,7 @@
 import type { BusinessConfig, Campaign, Branch, Decision, MonthResult, Role } from '../../engine/types';
 import { forecastMonth } from '../../engine/calculateMonth';
 import { eventForMonth } from '../../engine/eventSchedule';
+import { dayOfMonth, monthOf, streakFor, TOTAL_DAYS } from '../../engine/day';
 import { fmtMoney, fmtNum, fmtPct, fmtNum1 } from '../../engine/util';
 import { unitWord } from '../../data/businesses';
 
@@ -24,8 +25,37 @@ export function mentorTips(cfg: BusinessConfig, c: Campaign, b: Branch, draft: D
   const u = (n: number) => `${fmtNum(n)} ${unitWord(cfg, n)}`;
   const last: MonthResult | undefined = b.history[b.history.length - 1];
   const active = b.state.status === 'active';
-  const known = c.mode === 'tutorial' ? eventForMonth(c.schedule, b.state.month) : null;
-  const fc = active ? forecastMonth(cfg, b.state, draft, c.startup, known).base : null;
+  const month = monthOf(Math.min(b.state.day, TOTAL_DAYS));
+  // Наставник смотрит на прогноз полного месяца при текущих решениях (аналитическая модель)
+  const monthState = { month, cash: b.state.cash, reputation: b.state.reputation, deposit: b.state.deposit, status: 'active' as const };
+  const known = c.mode === 'tutorial' ? eventForMonth(c.schedule, month) : null;
+  const fc = active ? forecastMonth(cfg, monthState, draft, c.startup, known).base : null;
+  const streak = active ? streakFor(c, b.state.day) : null;
+  if (streak) {
+    tips.push(
+      streak.tone === 'down'
+        ? {
+            id: 'streak_down',
+            level: 'warn',
+            title: 'Идёт полоса спада',
+            what: `Дни ${dayOfMonth(streak.from)}–${dayOfMonth(streak.until)} месяца ${month}: спрос ×${streak.demandFactor}.`,
+            why: 'Постоянные расходы (аренда, зарплаты) не уменьшаются вместе со спросом, поэтому в спад дни часто убыточны.',
+            check: 'Резерв денег и сколько дней вы можете работать в минус.',
+            alt: 'Решите: переждать спад или менять расходы. Сравните оба пути через Time Machine.',
+            roles: ['cfo', 'ceo'],
+          }
+        : {
+            id: 'streak_up',
+            level: 'good',
+            title: 'Идёт полоса подъёма',
+            what: `Дни ${dayOfMonth(streak.from)}–${dayOfMonth(streak.until)} месяца ${month}: спрос ×${streak.demandFactor}.`,
+            why: 'В подъём важно, хватает ли мощности: спрос сверх мощности не превращается в выручку.',
+            check: 'Неудовлетворённый спрос в итогах дня.',
+            alt: 'Попробуйте расширенную команду на время подъёма и сравните прибыль.',
+            roles: ['coo', 'cmo'],
+          },
+    );
+  }
 
   if (fc) {
     // 1. Цена ниже переменной себестоимости

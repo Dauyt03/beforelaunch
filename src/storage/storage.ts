@@ -9,9 +9,10 @@ import {
   TIER_VALUES,
 } from '../engine/validate';
 
-export const STORAGE_KEY = 'beforelaunch:v1';
-export const SCHEMA_VERSION = 1;
-export const MAX_IMPORT_BYTES = 2_000_000;
+export const STORAGE_KEY = 'beforelaunch:v2';
+export const LEGACY_KEY = 'beforelaunch:v1'; // помесячная модель 0.1 — не загружается, не удаляется
+export const SCHEMA_VERSION = 2;
+export const MAX_IMPORT_BYTES = 6_000_000;
 
 export const emptySave = (): SaveFile => ({
   schemaVersion: SCHEMA_VERSION,
@@ -67,6 +68,15 @@ export function writeSave(save: SaveFile): boolean {
   }
 }
 
+/** Есть ли сохранение старой помесячной версии (0.1). */
+export function hasLegacySave() {
+  try {
+    return !!window.localStorage.getItem(LEGACY_KEY);
+  } catch {
+    return false;
+  }
+}
+
 export function clearSave() {
   try {
     window.localStorage.removeItem(STORAGE_KEY);
@@ -90,7 +100,9 @@ function checkDecision(d: unknown, where: string) {
 
 function checkState(s: unknown, where: string) {
   if (!isObj(s)) throw new Error(`${where}: нет состояния`);
-  if (!isInt(s.month) || (s.month as number) < 1 || (s.month as number) > 7) throw new Error(`${where}: некорректный месяц`);
+  if (!isInt(s.day) || (s.day as number) < 1 || (s.day as number) > 181) throw new Error(`${where}: некорректный день`);
+  if (!Array.isArray(s.effects) || s.effects.length > 50) throw new Error(`${where}: некорректные эффекты`);
+  if (typeof s.demandCarry !== 'number' || typeof s.capacityCarry !== 'number') throw new Error(`${where}: некорректное состояние дня`);
   if (!isInt(s.cash)) throw new Error(`${where}: некорректные деньги`);
   if (typeof s.reputation !== 'number' || (s.reputation as number) < 0 || (s.reputation as number) > 100)
     throw new Error(`${where}: некорректная репутация`);
@@ -106,7 +118,7 @@ export function validateCampaign(c: unknown): Campaign {
   if (!inEnum(c.mode, MODE_VALUES)) throw new Error(`${w}: неизвестный режим`);
   if (!inEnum(c.role, ROLE_VALUES)) throw new Error(`${w}: неизвестная роль`);
   if (typeof c.name !== 'string' || c.name.length > 60) throw new Error(`${w}: некорректное название`);
-  if (c.modelVersion !== '0.1.0') throw new Error(`${w}: неизвестная версия модели ${String(c.modelVersion)}`);
+  if (c.modelVersion !== '0.2.0') throw new Error(`${w}: неизвестная версия модели ${String(c.modelVersion)}`);
   if (!isObj(c.startup)) throw new Error(`${w}: нет плана запуска`);
   if (!isInt(c.startup.budget) || (c.startup.budget as number) < 0) throw new Error(`${w}: некорректный бюджет`);
   if (!inEnum(c.startup.location, TIER_VALUES) || !inEnum(c.startup.equipment, TIER_VALUES))
@@ -114,17 +126,21 @@ export function validateCampaign(c: unknown): Campaign {
   if (!inEnum(c.startup.launchMarketing, MARKETING_VALUES)) throw new Error(`${w}: некорректный стартовый маркетинг`);
   if (!isInt(c.initialCash)) throw new Error(`${w}: некорректные стартовые деньги`);
   if (!Array.isArray(c.schedule) || c.schedule.length > 12) throw new Error(`${w}: некорректное расписание`);
+  if (!Array.isArray(c.dailyPlan) || c.dailyPlan.length !== 180 || c.dailyPlan.some((x) => typeof x !== 'string'))
+    throw new Error(`${w}: некорректный план дней`);
+  if (!Array.isArray(c.streaks) || c.streaks.length > 24) throw new Error(`${w}: некорректные полосы`);
   if (!Array.isArray(c.branches) || c.branches.length < 1 || c.branches.length > 5) throw new Error(`${w}: некорректные ветки`);
   for (const b of c.branches) {
     if (!isObj(b) || typeof b.id !== 'string') throw new Error(`${w}: некорректная ветка`);
     checkState(b.state, `${w}/${b.id}`);
     checkDecision(b.pendingDecision, `${w}/${b.id}`);
-    if (!Array.isArray(b.history) || !Array.isArray(b.snapshots) || b.history.length > 6)
+    if (!Array.isArray(b.history) || !Array.isArray(b.snapshots) || !Array.isArray(b.days) || b.history.length > 6 || b.days.length > 180)
       throw new Error(`${w}/${b.id}: некорректная история`);
-    if (b.history.length !== b.snapshots.length) throw new Error(`${w}/${b.id}: история и снимки не совпадают`);
-    for (const h of b.history) {
+    if (b.days.length !== b.snapshots.length) throw new Error(`${w}/${b.id}: дни и снимки не совпадают`);
+    if (b.pendingChoice !== null && typeof b.pendingChoice !== 'string') throw new Error(`${w}/${b.id}: некорректный выбор`);
+    for (const h of [...b.history, ...b.days]) {
       if (!isObj(h) || !isInt(h.cashEnd) || !isInt(h.revenue) || !isInt(h.operatingProfit))
-        throw new Error(`${w}/${b.id}: некорректный месяц в истории`);
+        throw new Error(`${w}/${b.id}: некорректная запись в истории`);
       checkDecision(h.decision, `${w}/${b.id}`);
     }
   }
@@ -143,7 +159,7 @@ export function parseSave(raw: string): SaveFile {
   }
   if (!isObj(data)) throw new Error('Неверная структура файла');
   if (data.schemaVersion !== SCHEMA_VERSION) throw new Error(`Неизвестная версия схемы: ${String(data.schemaVersion)}`);
-  if (!Array.isArray(data.campaigns) || data.campaigns.length > 50) throw new Error('Неверный список кампаний');
+  if (!Array.isArray(data.campaigns) || data.campaigns.length > 20) throw new Error('Неверный список кампаний');
   const campaigns = data.campaigns.map(validateCampaign);
   const base = emptySave();
   return {

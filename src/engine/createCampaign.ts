@@ -3,9 +3,10 @@ import { buildSchedule } from './eventSchedule';
 import { LAUNCH_SPEND_MULT } from './calculateMonth';
 import { validateStartupShape } from './validate';
 import { uid } from './util';
+import { buildDailyPlan, initialDayState } from './day';
 
-export const MODEL_VERSION = '0.1.0';
-export const DATA_VERSION = 'demo-2026-12 (учебные данные)';
+export const MODEL_VERSION = '0.2.0';
+export const DATA_VERSION = 'demo-2026-12b (учебные данные, дневная модель)';
 
 export interface StartupCosts {
   equipment: number;
@@ -52,6 +53,7 @@ export interface CreateCampaignInput {
   caseId?: string;
   id?: string;
   now?: string;
+  calm?: boolean;
 }
 
 export function sanitizeName(name: string, fallback: string) {
@@ -69,13 +71,10 @@ export function createCampaign(input: CreateCampaignInput): Campaign {
   }
   const now = input.now ?? new Date().toISOString();
   const branchId = 'b_main';
-  const state = {
-    month: 1,
-    cash: costs.initialCash,
-    reputation: config.startReputation,
-    deposit: costs.deposit,
-    status: 'active' as const,
-  };
+  const state = initialDayState(costs.initialCash, config.startReputation, costs.deposit);
+  const seed = `${input.mode === 'crash' ? 'crash' : 'demo'}-v2`;
+  const schedule = buildSchedule(config, input.mode);
+  const { plan, streaks } = buildDailyPlan(config.id, input.mode, seed, schedule);
   return {
     id: input.id ?? uid('c'),
     businessId: config.id,
@@ -83,22 +82,27 @@ export function createCampaign(input: CreateCampaignInput): Campaign {
     role: input.role,
     mode: input.mode,
     name: sanitizeName(input.name, config.name),
-    seed: `${input.mode === 'crash' ? 'crash' : 'demo'}-v1`,
+    seed,
     modelVersion: MODEL_VERSION,
     dataVersion: DATA_VERSION,
     startup: { ...input.startup },
     initialCash: costs.initialCash,
-    schedule: buildSchedule(config, input.mode),
+    schedule,
+    dailyPlan: plan,
+    streaks,
+    calm: input.calm || undefined,
     branches: [
       {
         id: branchId,
         parentId: null,
-        forkMonth: null,
+        forkDay: null,
         name: 'Исходная',
         snapshots: [],
+        days: [],
         history: [],
         state,
         pendingDecision: { ...(input.firstDecision ?? defaultDecision(config)) },
+        pendingChoice: null,
         createdAt: now,
       },
     ],

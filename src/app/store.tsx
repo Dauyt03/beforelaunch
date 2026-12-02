@@ -61,7 +61,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     addCampaign: (c) =>
       setSave((s) => ({
         ...s,
-        campaigns: [c, ...s.campaigns].slice(0, 50),
+        campaigns: [c, ...s.campaigns].slice(0, 20),
         lastCampaignId: c.id,
         skillsEvidence: addEv(s.skillsEvidence, 'f_budget', c.id, c.activeBranchId, 'Запуск поместился в бюджет'),
       })),

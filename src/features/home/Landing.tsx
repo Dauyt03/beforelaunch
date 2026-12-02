@@ -5,6 +5,7 @@ import { Icon, BUSINESS_ICON } from '../../components/ui';
 import { buildDemoFork, buildQuickDemo } from '../demo';
 import { DISCLAIMER } from '../../data/content';
 import { fmtShortMoney } from '../../engine/util';
+import { hasLegacySave } from '../../storage/storage';
 
 export function Landing() {
   const store = useStore();
@@ -28,8 +29,8 @@ export function Landing() {
           <p className="eyebrow">Симулятор предпринимательства • бета</p>
           <h1>Сначала попробуй. Потом запускай.</h1>
           <p className="lead">
-            Проживите первые 6 месяцев виртуальной компании: распределите бюджет, примите решения, переживите кризис, вернитесь к прошлому решению
-            и сравните последствия. Рискуете только виртуальными тенге.
+            Проживите 180 дней виртуальной компании — день за днём. Каждый день что-то происходит: подъёмы и спады, жалобы, поломки, выгодные
+            предложения. Решайте, переживите кризис, вернитесь к любому дню и сравните последствия. Рискуете только виртуальными тенге.
           </p>
           <div className="row gap wrap">
             <button className="btn btn-primary btn-lg" onClick={() => navigate('/scenarios')}>
@@ -43,6 +44,9 @@ export function Landing() {
             </button>
           </div>
           <p className="muted small">Быстрое демо: кофейня в Павлодаре, 5 млн ₸. Без регистрации, данные хранятся в вашем браузере.</p>
+          {hasLegacySave() && !store.save.campaigns.length && (
+            <p className="small muted">Прошлые игры старой помесячной версии несовместимы с дневной моделью и не загружены; они остались в браузере нетронутыми.</p>
+          )}
           {last && (
             <button className="continue" onClick={() => navigate(`/game/${last.id}`)}>
               <Icon name={BUSINESS_ICON[last.businessId]} /> Продолжить: <strong>{last.name}</strong>
@@ -64,8 +68,8 @@ export function Landing() {
             <span>Выберите бизнес, город и бюджет. Посмотрите, сколько денег уходит до открытия и сколько остаётся в резерве.</span>
           </li>
           <li>
-            <strong>6 месяцев решений</strong>
-            <span>Цена, команда, маркетинг, поставщик. Каждый месяц — честный расчёт по прозрачным формулам.</span>
+            <strong>180 дней решений</strong>
+            <span>Каждый день — событие: подъём, спад или ситуация, где решаете вы. Цена, команда, маркетинг, поставщик — расчёт по прозрачным формулам.</span>
           </li>
           <li>
             <strong>Краш-тест</strong>
@@ -73,7 +77,7 @@ export function Landing() {
           </li>
           <li>
             <strong>Time Machine</strong>
-            <span>Вернитесь к решению до кризиса, измените его и сравните две истории на одном графике.</span>
+            <span>Вернитесь к утру любого дня, измените решение и сравните две истории на одном графике.</span>
           </li>
           <li>
             <strong>Отчёт и план</strong>

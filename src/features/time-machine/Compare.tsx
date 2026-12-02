@@ -5,7 +5,7 @@ import { NotFound } from '../../app/App';
 import { BUSINESSES, unitWord } from '../../data/businesses';
 import { createBranch, deleteBranch, getBranch, MAX_BRANCHES, setActiveBranch } from '../../engine/branch';
 import { cashSeries, compareBranches } from '../../engine/metrics';
-import { CAMPAIGN_MONTHS } from '../../engine/calculateMonth';
+import { DAYS_IN_MONTH, TOTAL_DAYS, dayEvent } from '../../engine/day';
 import type { BusinessConfig, Decision } from '../../engine/types';
 import { fmtMoney, fmtNum, fmtSigned } from '../../engine/util';
 import { Confirm, Icon, Notice } from '../../components/ui';
@@ -37,11 +37,11 @@ export function Compare({ id }: { id: string }) {
   const b = branches.find((x) => x.id === bId) ?? branches.find((x) => x.id !== a?.id);
   const src = branches.find((x) => x.id === srcId) ?? (c ? getBranch(c, c.activeBranchId) : undefined);
   const cmp = c && a && b ? compareBranches(c, a, b) : null;
-  const forkMonth = Math.min(forkMonthSel ?? src?.history.length ?? 1, Math.max(1, src?.history.length ?? 1));
+  const forkMonth = Math.min(forkMonthSel ?? src?.days.length ?? 1, Math.max(1, src?.days.length ?? 1)); // день развилки
 
   // Подтверждения навыков: сравнение двух рассчитанных веток
   useEffect(() => {
-    if (!c || !cmp || !a || !b || cmp.common === 0 || !cmp.diffs.length) return;
+    if (!c || !cmp || !a || !b || cmp.common === 0 || (!cmp.diffs.length && !cmp.choiceDiffs.length)) return;
     store.recordEvidence('r_branches', c.id, b.id, `Сравнение «${a.name}» и «${b.name}»`);
     const keys = new Set(cmp.diffs.flatMap((d) => d.changes.map((x) => x.key)));
     if (keys.has('marketing') || keys.has('price')) store.recordEvidence('m_compare', c.id, b.id, 'Сравнены ветки с разным маркетингом/ценой');
@@ -67,7 +67,7 @@ export function Compare({ id }: { id: string }) {
     name: br.name,
     color: COLORS[i % COLORS.length],
     dash: DASH[i % DASH.length],
-    points: cashSeries(c, br).map((p) => ({ x: p.month, y: p.cash })),
+    points: cashSeries(c, br).map((p) => ({ x: p.day, y: p.cash })),
   }));
 
   const row = (label: string, fa: (s: NonNullable<typeof cmp>['a']) => string, better?: (x: NonNullable<typeof cmp>['a']) => number) => {
@@ -110,8 +110,8 @@ export function Compare({ id }: { id: string }) {
                 <div className="grow">
                   <strong>{br.name}</strong> {br.id === c.activeBranchId && <span className="badge">активная</span>}
                   <div className="small muted">
-                    {br.forkMonth ? `Ответвлена от «${branches.find((x) => x.id === br.parentId)?.name ?? 'удалённой ветки'}» до месяца ${br.forkMonth}` : 'Исходная история'} •
-                    рассчитано {br.history.length}/{CAMPAIGN_MONTHS} • деньги {fmtMoney(br.state.cash)}
+                    {br.forkDay ? `Ответвлена от «${branches.find((x) => x.id === br.parentId)?.name ?? 'удалённой ветки'}» до дня ${br.forkDay}` : 'Исходная история'} •
+                    рассчитано {br.days.length}/{TOTAL_DAYS} дн. • деньги {fmtMoney(br.state.cash)}
                     {br.state.status === 'cash_shortfall' && ' • дефицит'}
                   </div>
                 </div>
@@ -143,7 +143,7 @@ export function Compare({ id }: { id: string }) {
 
         <section className="card stack">
           <h2 className="h3">Создать альтернативу</h2>
-          {src && src.history.length > 0 ? (
+          {src && src.days.length > 0 ? (
             <>
               <label className="field">
                 <span>Из ветки</span>
@@ -155,29 +155,36 @@ export function Compare({ id }: { id: string }) {
                   }}
                 >
                   {branches.map((br) => (
-                    <option key={br.id} value={br.id} disabled={!br.history.length}>
+                    <option key={br.id} value={br.id} disabled={!br.days.length}>
                       {br.name}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="field">
-                <span>Вернуться к снимку до решения месяца</span>
+                <span>Вернуться к утру дня</span>
                 <select value={forkMonth} onChange={(e) => setForkMonth(Number(e.target.value))}>
-                  {src.history.map((r) => {
-                    const ev = c.schedule.find((e) => e.id === r.eventId);
-                    return (
-                      <option key={r.month} value={r.month}>
-                        Месяц {r.month} — деньги на старте {fmtMoney(r.cashStart)}
-                        {ev ? ` • ${ev.title}` : ''}
-                      </option>
-                    );
-                  })}
+                  {Array.from({ length: Math.ceil(src.days.length / DAYS_IN_MONTH) }, (_, m) => (
+                    <optgroup key={m} label={`Месяц ${m + 1}`}>
+                      {src.days
+                        .filter((d) => d.month === m + 1)
+                        .map((d) => {
+                          const ev = dayEvent(c, d.day);
+                          return (
+                            <option key={d.day} value={d.day}>
+                              День {d.day} (д{d.dayOfMonth}) — {fmtMoney(d.cashStart)}
+                              {ev.options ? ' • выбор: ' : ' • '}
+                              {ev.title}
+                            </option>
+                          );
+                        })}
+                    </optgroup>
+                  ))}
                 </select>
               </label>
               <p className="small muted">
-                Новая ветка начнёт месяц {forkMonth} с той же наличностью и репутацией. Месяцы до {forkMonth} копируются; результат месяца {forkMonth} не копируется. Решение
-                месяца будет предзаполнено — измените его в игре.
+                Новая ветка начнёт день {forkMonth} с той же наличностью, репутацией и действующими эффектами. Дни до {forkMonth} копируются; результат дня {forkMonth} — нет.
+                События дней и полосы подъёма/спада останутся теми же — изменятся только ваши решения.
               </p>
               {error && <Notice tone="neg">{error}</Notice>}
               <button className="btn btn-primary" onClick={doFork} disabled={branches.length >= MAX_BRANCHES}>
@@ -192,8 +199,8 @@ export function Compare({ id }: { id: string }) {
       </div>
 
       <section className="card">
-        <h2 className="h3">Деньги по месяцам — все ветки</h2>
-        <LineChart series={series} xMax={CAMPAIGN_MONTHS} title="Остаток денег по месяцам в каждой ветке" />
+        <h2 className="h3">Деньги по дням — все ветки</h2>
+        <LineChart series={series} xMax={TOTAL_DAYS} tickEvery={DAYS_IN_MONTH} xLabel={(x) => (x === 0 ? 'Старт' : `М${x / DAYS_IN_MONTH}`)} title="Остаток денег по дням в каждой ветке" />
       </section>
 
       {branches.length >= 2 && cmp && a && b && (
@@ -227,7 +234,7 @@ export function Compare({ id }: { id: string }) {
             <>
               {cmp.partial && (
                 <Notice tone="warn">
-                  Неполное сравнение: «{a.name}» — {a.history.length} мес., «{b.name}» — {b.history.length} мес. Таблица сравнивает только первые {cmp.common} мес.; пропуски не
+                  Неполное сравнение: «{a.name}» — {a.days.length} дн., «{b.name}» — {b.days.length} дн. Таблица сравнивает только первые {cmp.common} дн.; пропуски не
                   заполняются нулями.
                 </Notice>
               )}
@@ -237,7 +244,7 @@ export function Compare({ id }: { id: string }) {
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>За месяцы 1–{cmp.common}</th>
+                      <th>За дни 1–{cmp.common}</th>
                       <th className="num">{a.name}</th>
                       <th className="num">{b.name}</th>
                     </tr>
@@ -247,7 +254,8 @@ export function Compare({ id }: { id: string }) {
                     {row('Суммарная выручка', (s) => fmtMoney(s.totalRevenue), (s) => s.totalRevenue)}
                     {row('Операционная прибыль', (s) => fmtSigned(s.totalProfit), (s) => s.totalProfit)}
                     {row('Минимальный остаток', (s) => fmtMoney(s.minCash), (s) => s.minCash)}
-                    {row('Месяцев с убытком', (s) => String(s.lossMonths), (s) => -s.lossMonths)}
+                    {row('Убыточных дней', (s) => String(s.lossDays), (s) => -s.lossDays)}
+                    {row('Худший день', (s) => (s.worstDay ? `д${s.worstDay.day}: ${fmtSigned(s.worstDay.operatingProfit)}` : '—'), (s) => s.worstDay?.operatingProfit ?? 0)}
                     {row('Обслужено', (s) => u(s.served), (s) => s.served)}
                     {row('Не обслужено (потерянный спрос)', (s) => u(s.unmet), (s) => -s.unmet)}
                   </tbody>
@@ -255,11 +263,11 @@ export function Compare({ id }: { id: string }) {
               )}
               <div>
                 <h3 className="h4">Что изменено в решениях</h3>
-                {cmp.diffs.length ? (
+                {cmp.diffs.length || cmp.choiceDiffs.length ? (
                   <ul className="bullets">
                     {cmp.diffs.map((d) => (
-                      <li key={d.month}>
-                        Месяц {d.month}:{' '}
+                      <li key={d.from}>
+                        {d.from === d.to ? `День ${d.from}` : `Дни ${d.from}–${d.to}`}:{' '}
                         {d.changes.map((ch) => `${ch.label}: ${fmtDecisionValue(cfg, ch.key, ch.a)} → ${fmtDecisionValue(cfg, ch.key, ch.b)}`).join('; ')}
                       </li>
                     ))}
@@ -267,7 +275,20 @@ export function Compare({ id }: { id: string }) {
                 ) : (
                   <p className="muted small">В общих месяцах решения совпадают.</p>
                 )}
-                {cmp.diffs.length > 1 && (
+                {cmp.choiceDiffs.length > 0 && (
+                  <ul className="bullets">
+                    {cmp.choiceDiffs.map((d) => {
+                      const ev = dayEvent(c, d.day);
+                      const lbl = (id: string | null) => ev.options?.find((o) => o.id === id)?.label ?? '—';
+                      return (
+                        <li key={d.day}>
+                          День {d.day}, «{d.title}»: {lbl(d.a)} → {lbl(d.b)}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {cmp.diffs.length + cmp.choiceDiffs.length > 1 && (
                   <p className="small">Решения различаются в нескольких месяцах — не приписывайте весь эффект одному решению.</p>
                 )}
               </div>

@@ -1164,6 +1164,141 @@ input[type='range'] {
 }
 
 
+
+/* ---------- Дневная модель: календарь, событие дня ---------- */
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.cal-cell {
+  position: relative;
+  aspect-ratio: 1 / 0.85;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  padding: 0;
+  cursor: pointer;
+  color: var(--text);
+  min-height: 40px;
+  overflow: hidden;
+}
+.cal-cell.future {
+  cursor: default;
+  opacity: 0.45;
+  background: transparent;
+  border-style: dashed;
+}
+.cal-cell.today {
+  opacity: 1;
+  border: 2px solid var(--primary);
+}
+.cal-cell.up {
+  background: color-mix(in srgb, var(--pos) calc(var(--i, 0.5) * 28%), var(--surface-2));
+  border-color: var(--pos-border);
+}
+.cal-cell.down {
+  background: color-mix(in srgb, var(--neg) calc(var(--i, 0.5) * 28%), var(--surface-2));
+  border-color: var(--neg-border);
+}
+.cal-cell.chosen {
+  outline: 2px solid var(--warn);
+  outline-offset: -3px;
+}
+.cal-num {
+  font-weight: 700;
+}
+.cal-mark {
+  font-size: 0.7rem;
+  line-height: 1;
+}
+.cal-cell.up .cal-mark {
+  color: var(--pos);
+}
+.cal-cell.down .cal-mark {
+  color: var(--neg);
+}
+.cal-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+}
+.cal-bar.pos {
+  background: var(--pos);
+}
+.cal-bar.neg {
+  background: var(--neg);
+}
+.cal-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  vertical-align: middle;
+  margin-right: 2px;
+}
+.cal-dot.up {
+  background: var(--pos);
+}
+.cal-dot.down {
+  background: var(--neg);
+}
+.cal-dot.choice {
+  border: 2px solid var(--warn);
+}
+.select-sm {
+  min-height: 34px;
+  padding: 2px 8px;
+}
+.day-event {
+  border-left: 4px solid var(--border-strong);
+  padding: 8px 12px;
+  border-radius: 0 8px 8px 0;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.day-event.tone-up {
+  border-color: var(--pos);
+}
+.day-event.tone-down {
+  border-color: var(--neg);
+}
+.streak.up {
+  color: var(--pos);
+}
+.streak.down {
+  color: var(--neg);
+}
+.today-choice {
+  border: 2px solid var(--warn);
+}
+.choice-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+}
+.btn-option.selected {
+  border-color: var(--primary);
+  background: var(--primary-l);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.align-start {
+  align-self: flex-start;
+}
+.coping {
+  box-shadow: none;
+  background: var(--surface-2);
+}
+
 /* ---------- Тёмная тема (только экран; печать всегда светлая) ---------- */
 @media screen {
   :root[data-theme='dark'] {
@@ -1325,6 +1460,9 @@ input[type='range'] {
   }
   .col-left {
     grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .col-center {
+    order: -1;
   }
   .hero {
     padding: 22px;

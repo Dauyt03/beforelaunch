@@ -7,7 +7,7 @@ import { breakevenQuiz, buildChecklist, DISCLAIMER, MODEL_LIMITATIONS, QUIZZES, 
 import { activeBranch, setActiveBranch } from '../../engine/branch';
 import { cashSeries, summarize } from '../../engine/metrics';
 import { startupCosts } from '../../engine/createCampaign';
-import { CAMPAIGN_MONTHS } from '../../engine/calculateMonth';
+import { aggregateMonth, copingStats, DAYS_IN_MONTH, TOTAL_DAYS } from '../../engine/day';
 import { fmtMoney, fmtMinus, fmtNum, fmtSigned, fmtPct } from '../../engine/util';
 import { explainMonth } from '../mentor/rules';
 import { passportStatus } from '../passport/passportStatus';
@@ -23,10 +23,14 @@ export function Report({ id }: { id: string }) {
   const branch = activeBranch(c);
   const s = summarize(c, branch);
   const costs = startupCosts(cfg, c.startup);
-  const h = branch.history;
+  // Месяцы из дней, включая текущий неполный месяц
+  const monthNums = Array.from(new Set(branch.days.map((d) => d.month)));
+  const h = monthNums.map((m) => aggregateMonth(c, branch.days.filter((d) => d.month === m)));
+  const daysIn = (m: number) => branch.days.filter((d) => d.month === m).length;
   const last = h[h.length - 1];
+  const coping = copingStats(branch.days);
   const u = (n: number) => `${fmtNum(n)} ${unitWord(cfg, n)}`;
-  const partial = h.length < CAMPAIGN_MONTHS;
+  const partial = branch.days.length < TOTAL_DAYS;
   const checklist = buildChecklist(cfg, c.branches);
   const status = passportStatus(store.save);
   const generatedAt = new Date().toLocaleString('ru-KZ');
@@ -87,14 +91,14 @@ export function Report({ id }: { id: string }) {
         {c.presetLabel && <Notice tone="info">{c.presetLabel}.</Notice>}
       </header>
 
-      {h.length === 0 ? (
-        <Notice tone="info">В этой ветке ещё нет рассчитанных месяцев — отчёт появится после первого месяца.</Notice>
+      {branch.days.length === 0 ? (
+        <Notice tone="info">В этой ветке ещё нет рассчитанных дней — отчёт появится после первого дня.</Notice>
       ) : (
         <>
           <div className="metrics">
             <Metric label="Деньги сейчас" value={fmtMoney(s.endCash)} tone={s.endCash < 0 ? 'neg' : undefined} sub={`после запуска было ${fmtMoney(s.startCash)}`} />
             <Metric label="Суммарная выручка" value={fmtMoney(s.totalRevenue)} term="revenue" sub="оборот, не прибыль" />
-            <Metric label="Операционная прибыль" value={fmtSigned(s.totalProfit)} tone={s.totalProfit >= 0 ? 'pos' : 'neg'} term="profit" sub={`за ${h.length} мес.`} />
+            <Metric label="Операционная прибыль" value={fmtSigned(s.totalProfit)} tone={s.totalProfit >= 0 ? 'pos' : 'neg'} term="profit" sub={`за ${branch.days.length} дн.`} />
             <Metric label="Минимальный остаток" value={fmtMoney(s.minCash)} tone={s.minCash < 0 ? 'neg' : undefined} term="gap" />
             <Metric label="Худший месяц" value={s.worstMonth ? `М${s.worstMonth.month}: ${fmtSigned(s.worstMonth.operatingProfit)}` : '—'} sub={`кризисных месяцев: ${s.crisisMonths}`} />
           </div>
@@ -105,17 +109,42 @@ export function Report({ id }: { id: string }) {
           <div className="two-col">
             <section className="card">
               <h2 className="h3">Деньги</h2>
-              <LineChart series={[{ name: branch.name, color: '#3B82F6', points: cashSeries(c, branch).map((p) => ({ x: p.month, y: p.cash })) }]} xMax={CAMPAIGN_MONTHS} title="Остаток денег по месяцам" />
-              {partial && <p className="small muted">Нерассчитанные месяцы не изображаются.</p>}
+              <LineChart
+                series={[{ name: branch.name, color: '#3B82F6', points: cashSeries(c, branch).map((p) => ({ x: p.day, y: p.cash })) }]}
+                xMax={TOTAL_DAYS}
+                tickEvery={DAYS_IN_MONTH}
+                xLabel={(x) => (x === 0 ? 'Старт' : `М${x / DAYS_IN_MONTH}`)}
+                title="Остаток денег по дням"
+              />
+              {partial && <p className="small muted">Нерассчитанные дни не изображаются.</p>}
             </section>
             <section className="card">
               <h2 className="h3">Выручка и расходы</h2>
               <BarChart
                 title="Выручка и все расходы по месяцам"
-                rows={h.map((r) => ({ label: `М${r.month}`, revenue: r.revenue, costs: r.variableCost + r.fixedCost + r.eventExpense + r.trainingExpense }))}
+                rows={h.map((r) => ({ label: `М${r.month}${daysIn(r.month) < DAYS_IN_MONTH ? '*' : ''}`, revenue: r.revenue, costs: r.variableCost + r.fixedCost + r.eventExpense + r.trainingExpense }))}
               />
             </section>
           </div>
+
+          <section className="card stack">
+            <h2 className="h3">Как вы справлялись с подъёмами и спадами</h2>
+            <div className="metrics metrics-sm">
+              <Metric label="Дней подъёма" value={String(coping.ups)} tone="pos" sub={coping.avgUp !== null ? `в среднем ${fmtSigned(coping.avgUp)}/день` : undefined} />
+              <Metric label="Дней спада" value={String(coping.downs)} tone="neg" sub={coping.avgDown !== null ? `в среднем ${fmtSigned(coping.avgDown)}/день` : undefined} />
+              <Metric label="Убыточных дней" value={String(coping.lossDays)} sub={`самая длинная серия — ${coping.longestLoss}`} />
+              <Metric label="Ваших решений" value={String(coping.choices)} sub="ответы на события дня" />
+            </div>
+            {coping.best && coping.worst && (
+              <p className="small">
+                Лучший день — {coping.best.day} ({coping.best.title}, {fmtSigned(coping.best.operatingProfit)}); худший — {coping.worst.day} ({coping.worst.title},{' '}
+                {fmtSigned(coping.worst.operatingProfit)}).
+              </p>
+            )}
+            <p className="small muted">
+              События дней и полосы подъёма/спада одинаковы для всех веток. Чтобы понять, помогло ли решение, переиграйте день через Time Machine и сравните ветки.
+            </p>
+          </section>
 
           <section className="card">
             <h2 className="h3">Запуск и месяцы</h2>
@@ -203,7 +232,10 @@ export function Report({ id }: { id: string }) {
                 <tbody>
                   {h.map((r) => (
                     <tr key={r.month}>
-                      <td>М{r.month}</td>
+                      <td>
+                        М{r.month}
+                        {daysIn(r.month) < DAYS_IN_MONTH && <span className="small muted"> ({daysIn(r.month)} дн.)</span>}
+                      </td>
                       <td>{c.schedule.find((e) => e.id === r.eventId)?.title ?? '—'}</td>
                       <td className="num">{fmtNum(r.sold)}</td>
                       <td className="num">{fmtMoney(r.revenue)}</td>
@@ -360,7 +392,8 @@ function reportText(c: Campaign, note: string) {
   for (const b of c.branches) {
     const s = summarize(c, b);
     lines.push('');
-    lines.push(`Ветка «${b.name}»: ${b.history.length}/${CAMPAIGN_MONTHS} мес., выручка ${fmtMoney(s.totalRevenue)}, прибыль ${fmtSigned(s.totalProfit)}, деньги ${fmtMoney(s.endCash)}, минимум ${fmtMoney(s.minCash)}`);
+    const cs = copingStats(b.days);
+    lines.push(`Ветка «${b.name}»: ${b.days.length}/${TOTAL_DAYS} дн., подъёмов ${cs.ups}, спадов ${cs.downs}, решений ${cs.choices}, убыточных дней ${cs.lossDays}, выручка ${fmtMoney(s.totalRevenue)}, прибыль ${fmtSigned(s.totalProfit)}, деньги ${fmtMoney(s.endCash)}, минимум ${fmtMoney(s.minCash)}`);
     for (const r of b.history) {
       const ev = c.schedule.find((e) => e.id === r.eventId);
       lines.push(`  М${r.month}${ev ? ` [${ev.title}]` : ''}: продано ${r.sold}, выручка ${fmtMoney(r.revenue)}, прибыль ${fmtSigned(r.operatingProfit)}, деньги ${fmtMoney(r.cashEnd)}`);

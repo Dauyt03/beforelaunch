@@ -28,7 +28,7 @@ export function Scenarios() {
               </div>
               <div>
                 <dt>Длительность</dt>
-                <dd>6 месяцев, ~15–25 мин</dd>
+                <dd>180 дней (6 мес.), ~15–25 мин</dd>
               </div>
               <div>
                 <dt>Бюджет</dt>
