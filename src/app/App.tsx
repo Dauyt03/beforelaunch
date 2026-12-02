@@ -1,4 +1,5 @@
 import { useStore } from './store';
+import { nextTheme, THEME_LABELS, useTheme } from './theme';
 import { navigate, useRoute, type Route } from './router';
 import { Icon, Notice, download } from '../components/ui';
 import { Landing } from '../features/home/Landing';
@@ -31,6 +32,9 @@ export function App() {
     return id && store.getCampaign(id) ? `/game/${id}` : '/scenarios';
   };
   const go = (to: string) => navigate(to === '__game' ? gameTarget() : to);
+  const theme = useTheme();
+  const themeIcon = theme.resolved === 'dark' ? 'moon' : 'sun';
+  const themeLabel = `Тема: ${THEME_LABELS[theme.pref]}. Нажмите, чтобы переключить на «${THEME_LABELS[nextTheme(theme.pref)]}»`;
 
   return (
     <div className="shell">
@@ -54,12 +58,31 @@ export function App() {
             </button>
           ))}
         </nav>
+        <button className="theme-btn" onClick={() => theme.setPref(nextTheme(theme.pref))} aria-label={themeLabel} title={themeLabel}>
+          <Icon name={themeIcon} /> Тема: {THEME_LABELS[theme.pref]}
+        </button>
         <div className="sidebar-foot">
           Бета • учебная модель
           <br />
           Виртуальные тенге, без реальных платежей
         </div>
       </aside>
+      <header className="mobile-top">
+        <button className="brand" onClick={() => go('/')}>
+          <span className="brand-mark" aria-hidden="true">
+            BL
+          </span>
+          <strong>BeforeLaunch</strong>
+        </button>
+        <div className="row gap">
+          <button onClick={() => theme.setPref(nextTheme(theme.pref))} aria-label={themeLabel} title={themeLabel}>
+            <Icon name={themeIcon} size={20} />
+          </button>
+          <button onClick={() => go('/settings')} aria-label="Настройки">
+            <Icon name="settings" size={20} />
+          </button>
+        </div>
+      </header>
       <main id="main" className="main">
         {store.storageMode === 'memory' && (
           <Notice tone="warn">

@@ -11,7 +11,7 @@ import { fmtMoney, fmtNum, fmtSigned } from '../../engine/util';
 import { Confirm, Icon, Notice } from '../../components/ui';
 import { LineChart } from '../../components/charts';
 
-const COLORS = ['#2563EB', '#D97706', '#7C3AED', '#0F766E', '#BE185D'];
+const COLORS = ['#3B82F6', '#D97706', '#7C3AED', '#0F766E', '#BE185D'];
 const DASH = [undefined, '7 5', '2 4', '10 3 2 3', '4 2'];
 
 function fmtDecisionValue(cfg: BusinessConfig, key: keyof Decision, v: unknown) {

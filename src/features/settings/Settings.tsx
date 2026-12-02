@@ -5,7 +5,8 @@ import { MODEL_LIMITATIONS, GLOSSARY, DISCLAIMER } from '../../data/content';
 import { BUSINESSES } from '../../data/businesses';
 import { MODEL_VERSION, DATA_VERSION } from '../../engine/createCampaign';
 import { ENGINE_VERSION } from '../../engine/calculateMonth';
-import { Confirm, Icon, Notice, download } from '../../components/ui';
+import { Choice, Confirm, Icon, Notice, download } from '../../components/ui';
+import { THEME_LABELS, useTheme, type ThemePref } from '../../app/theme';
 import type { SaveFile } from '../../engine/types';
 
 export function Settings() {
@@ -16,6 +17,7 @@ export function Settings() {
   const [toDelete, setToDelete] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const theme = useTheme();
 
   const onFile = async (f: File | undefined) => {
     setImportError(null);
@@ -32,6 +34,21 @@ export function Settings() {
   return (
     <div className="page narrow">
       <h1>Настройки и данные</h1>
+
+      <section className="card stack">
+        <h2 className="h3">Оформление</h2>
+        <Choice
+          name="Тема оформления"
+          value={theme.pref}
+          onChange={(v: ThemePref) => theme.setPref(v)}
+          options={(['dark', 'light', 'system'] as ThemePref[]).map((t) => ({
+            value: t,
+            label: THEME_LABELS[t],
+            note: t === 'system' ? 'Следует настройке устройства' : undefined,
+          }))}
+        />
+        <p className="small muted">Выбор хранится в этом браузере. Печать и PDF всегда в светлой теме.</p>
+      </section>
 
       <section className="card stack">
         <h2 className="h3">Сохранение</h2>

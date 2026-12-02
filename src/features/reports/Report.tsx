@@ -105,7 +105,7 @@ export function Report({ id }: { id: string }) {
           <div className="two-col">
             <section className="card">
               <h2 className="h3">Деньги</h2>
-              <LineChart series={[{ name: branch.name, color: '#2563EB', points: cashSeries(c, branch).map((p) => ({ x: p.month, y: p.cash })) }]} xMax={CAMPAIGN_MONTHS} title="Остаток денег по месяцам" />
+              <LineChart series={[{ name: branch.name, color: '#3B82F6', points: cashSeries(c, branch).map((p) => ({ x: p.month, y: p.cash })) }]} xMax={CAMPAIGN_MONTHS} title="Остаток денег по месяцам" />
               {partial && <p className="small muted">Нерассчитанные месяцы не изображаются.</p>}
             </section>
             <section className="card">
